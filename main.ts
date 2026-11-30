@@ -504,6 +504,26 @@ function solve(cube, { maxLength = 22, nodes = Infinity, first = false } = {}) {
 }
 
 // ---------------------------------------------------------------- the entry
+// A solution of the inverse cube, reversed and inverted, solves the original cube. The two
+// directions decompose differently into phase 1/phase 2, so searching both finds shorter answers
+// than either alone on some cubes.
+function inverseCube(c) {
+  const d = new Cube();
+  for (let i = 0; i < 8; i++) {
+    d.cp[c.cp[i]] = i;
+    d.co[c.cp[i]] = (3 - c.co[i]) % 3;
+  }
+  for (let i = 0; i < 12; i++) {
+    d.ep[c.ep[i]] = i;
+    d.eo[c.ep[i]] = c.eo[i];
+  }
+  return d;
+}
+
+function invertMoves(ms) {
+  return ms.slice().reverse().map((m) => (m % 3 === 1 ? m : m - 2 * ((m % 3) - 1)));
+}
+
 // Fixed node budget per instance (counted, never timed): two runs produce the same bytes.
 const NODE_BUDGET = 64_000_000;
 const INPUT_DIR = process.env.MAKEFUN_INPUT_DIR ?? '/input';
@@ -516,8 +536,12 @@ for (const id of readdirSync(INPUT_DIR).sort()) {
   const cube = Cube.fromFacelets(text);
   let moves = null;
   if (cube !== null) {
-    const found = solve(cube, { maxLength: 22, nodes: NODE_BUDGET });
-    moves = found.moves;
+    // Search the cube and its inverse, keep the shorter answer.
+    const forward = solve(cube, { maxLength: 22, nodes: Math.floor(NODE_BUDGET * 0.6) }).moves;
+    const backward = solve(inverseCube(cube), { maxLength: 22, nodes: NODE_BUDGET - Math.floor(NODE_BUDGET * 0.6) }).moves;
+    const fromBackward = backward === null ? null : invertMoves(backward);
+    if (forward !== null && fromBackward !== null) moves = forward.length <= fromBackward.length ? forward : fromBackward;
+    else moves = forward ?? fromBackward;
     if (moves === null) {
       // A very short budget can end before any solution: one more, first-solution-only pass.
       moves = solve(cube, { maxLength: 26, nodes: NODE_BUDGET * 2, first: true }).moves;
